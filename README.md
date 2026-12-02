@@ -87,7 +87,7 @@ En Windows (PowerShell):
 
 ```powershell
 python -m venv .venv
-.venv\Scripts\activate
+.\.venv\Scripts\Activate.ps1
 ```
 
 En Linux o macOS:
@@ -158,7 +158,7 @@ La API utiliza actualmente tokens fijos de demostración:
 | `Bearer admin123` | Administrador |
 | `Bearer editor123` | Editor |
 
-Las solicitudes protegidas requieren la cabecera `Authorization`. Para las operaciones de edición, publicación y eliminación también se utiliza `X-Author-Id`.
+Las solicitudes protegidas requieren la cabecera `Authorization`. Para crear documentos se requieren `X-Author-Id` e `Idempotency-Key`. Para editar, publicar y eliminar documentos se requiere `X-Author-Id`.
 
 **Nota:** esta autenticación es únicamente para demostración. No implementa JWT ni está diseñada para un entorno de producción.
 
