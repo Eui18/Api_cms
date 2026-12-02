@@ -1,40 +1,33 @@
-from datetime import datetime, timezone
+import logging
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from sqlalchemy.exc import OperationalError, SQLAlchemyError
 
 from database import Base, engine
 from errores import ErrorAPI, describir_errores_validacion
-from models.plantilla import Plantilla
+from models.plantilla import Plantilla  # noqa: F401 (registra la tabla en Base)
 from models.documento import Documento  # noqa: F401 (registra la tabla en Base)
-from repositories import plantilla_repository
+from services import plantilla_service
 from controllers import plantilla_controller
 from controllers import documento_controller
 
-Base.metadata.create_all(engine)
+registro = logging.getLogger("uvicorn.error")
 
-if len(plantilla_repository.listar("")) == 0:
-    plantilla_repository.guardar(Plantilla(
-        template_id="tpl-blog-01",
-        name="Blog personal",
-        target_type="BLOG",
-        allow_published_edit=False,
-        sections=["inicio", "entradas", "acerca"],
-        created_at=datetime.now(timezone.utc).isoformat()
-    ))
-    plantilla_repository.guardar(Plantilla(
-        template_id="tpl-landing-01",
-        name="Landing profesional",
-        target_type="LANDING",
-        allow_published_edit=True,
-        sections=["sobre-mi", "proyectos", "contacto"],
-        created_at=datetime.now(timezone.utc).isoformat()
-    ))
+
+@asynccontextmanager
+async def ciclo_de_vida(app):
+    Base.metadata.create_all(engine)
+    plantilla_service.crear_plantillas_iniciales()
+    yield
+
 
 app = FastAPI(
     title="cms-core-api",
-    description="API Core del CMS: gestión de documentos y plantillas."
+    description="API Core del CMS: gestión de documentos y plantillas.",
+    lifespan=ciclo_de_vida
 )
 
 
@@ -53,6 +46,23 @@ async def manejar_validacion(request: Request, error: RequestValidationError):
         }
     )
 
+
+@app.exception_handler(OperationalError)
+async def manejar_bd_no_disponible(request: Request, error: OperationalError):
+    registro.error("No se pudo usar la base de datos", exc_info=error)
+    return JSONResponse(
+        status_code=503,
+        content={"error": "La base de datos no está disponible"}
+    )
+
+
+@app.exception_handler(SQLAlchemyError)
+async def manejar_error_bd(request: Request, error: SQLAlchemyError):
+    registro.error("Error inesperado de base de datos", exc_info=error)
+    return JSONResponse(
+        status_code=500,
+        content={"error": "Error interno al acceder a la base de datos"}
+    )
 
 app.include_router(plantilla_controller.router)
 app.include_router(documento_controller.router)

@@ -2,15 +2,14 @@ import uuid
 from datetime import datetime, timezone
 
 import database
-from errores import ErrorAPI
+from errores import ErrorAPI, ErrorDuplicado
 from models.documento import Documento
 from models.schemas import TIPOS_CONTENIDO
-from paginacion import cortar_pagina, validar_pagina
+from paginacion import TAMANO_PAGINA, armar_pagina, calcular_desplazamiento, validar_pagina
 from repositories import documento_repository
 from services import plantilla_service
 
 ESTADOS_VALIDOS = ("BORRADOR", "PUBLICADO")
-
 
 def ahora():
     return datetime.now(timezone.utc).isoformat()
@@ -69,7 +68,17 @@ def verificar_permiso(documento, rol, autor):
         raise ErrorAPI(403, "No eres el autor ni administrador")
 
 
+def guardar_cambios(documento):
+    if not documento_repository.actualizar(documento):
+        raise ErrorAPI(404, "El documento no existe")
+
 def crear_documento(datos, autor, clave):
+    with database.candado_claves:
+        return crear_documento_sin_candado(datos, autor, clave)
+
+def crear_documento_sin_candado(datos, autor, clave):
+   
+    huella = armar_huella(datos)
 
     guardada = database.claves_usadas.get(clave)
     if guardada is not None:
@@ -103,7 +112,12 @@ def crear_documento(datos, autor, clave):
         updated_at=momento,
         published_at=None
     )
-    documento_repository.guardar(nuevo)
+    try:
+        documento_repository.crear(nuevo)
+    except ErrorDuplicado as error:
+        if error.restriccion != documento_repository.RESTRICCION_SLUG:
+            raise
+        raise ErrorAPI(409, "El slug ya existe") from error
 
     respuesta = {
         "document_id": nuevo.document_id,
@@ -129,8 +143,10 @@ def listar_documentos(status, content_type, page):
 
     validar_pagina(page)
 
-    resumenes = [armar_resumen(d) for d in documento_repository.listar(status, content_type)]
-    return cortar_pagina(resumenes, page)
+    filas, total = documento_repository.listar(
+        status, content_type, TAMANO_PAGINA, calcular_desplazamiento(page)
+    )
+    return armar_pagina([armar_resumen(d) for d in filas], page, total)
 
 
 def obtener_documento(document_id):
@@ -161,7 +177,7 @@ def editar_documento(document_id, cambios, rol, autor):
         documento.summary = cambios.summary
     documento.updated_at = ahora()
 
-    documento_repository.guardar(documento)
+    guardar_cambios(documento)
 
     reconstruir = documento.status == "PUBLICADO"
     if reconstruir:
@@ -195,7 +211,7 @@ def publicar_documento(document_id, rol, autor):
     documento.published_at = momento
     documento.updated_at = momento
 
-    documento_repository.guardar(documento)
+    guardar_cambios(documento)
     avisar_builder(document_id)
 
     return {

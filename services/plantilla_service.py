@@ -1,11 +1,32 @@
 import uuid
 from datetime import datetime, timezone
 
-from errores import ErrorAPI
+from errores import ErrorAPI, ErrorDuplicado
 from models.plantilla import Plantilla
 from models.schemas import TIPOS_CONTENIDO
-from paginacion import cortar_pagina, validar_pagina
+from paginacion import TAMANO_PAGINA, armar_pagina, calcular_desplazamiento, validar_pagina
 from repositories import plantilla_repository
+
+PLANTILLAS_INICIALES = [
+    {
+        "template_id": "tpl-blog-01",
+        "name": "Blog personal",
+        "target_type": "BLOG",
+        "allow_published_edit": False,
+        "sections": ["inicio", "entradas", "acerca"]
+    },
+    {
+        "template_id": "tpl-landing-01",
+        "name": "Landing profesional",
+        "target_type": "LANDING",
+        "allow_published_edit": True,
+        "sections": ["sobre-mi", "proyectos", "contacto"]
+    }
+]
+
+
+def ahora():
+    return datetime.now(timezone.utc).isoformat()
 
 
 def buscar_plantilla(template_id):
@@ -24,7 +45,6 @@ def armar_respuesta(p):
 
 
 def crear_plantilla(datos):
-   
     if plantilla_repository.buscar_por_nombre(datos.name) is not None:
         raise ErrorAPI(409, "Ya existe una plantilla con ese name")
 
@@ -34,9 +54,14 @@ def crear_plantilla(datos):
         target_type=datos.target_type,
         allow_published_edit=datos.allow_published_edit,
         sections=datos.sections,
-        created_at=datetime.now(timezone.utc).isoformat()
+        created_at=ahora()
     )
-    plantilla_repository.guardar(nueva)
+    try:
+        plantilla_repository.crear(nueva)
+    except ErrorDuplicado as error:
+        if error.restriccion != plantilla_repository.RESTRICCION_NOMBRE:
+            raise
+        raise ErrorAPI(409, "Ya existe una plantilla con ese name") from error
     return armar_respuesta(nueva)
 
 
@@ -46,5 +71,17 @@ def listar_plantillas(target_type, page):
 
     validar_pagina(page)
 
-    plantillas = [armar_respuesta(p) for p in plantilla_repository.listar(target_type)]
-    return cortar_pagina(plantillas, page)
+    filas, total = plantilla_repository.listar(
+        target_type, TAMANO_PAGINA, calcular_desplazamiento(page)
+    )
+    return armar_pagina([armar_respuesta(p) for p in filas], page, total)
+
+
+def crear_plantillas_iniciales():
+    for datos in PLANTILLAS_INICIALES:
+        if plantilla_repository.buscar_por_id(datos["template_id"]) is not None:
+            continue
+        try:
+            plantilla_repository.crear(Plantilla(created_at=ahora(), **datos))
+        except ErrorDuplicado:
+            pass

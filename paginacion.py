@@ -10,10 +10,10 @@ def validar_pagina(page):
     if page > MAX_PAGINA:
         raise ErrorAPI(400, "page no puede ser mayor que " + str(MAX_PAGINA))
 
-def cortar_pagina(elementos, page):
-    inicio = (page - 1) * TAMANO_PAGINA
-    return {
-        "items": elementos[inicio:inicio + TAMANO_PAGINA],
-        "page": page,
-        "total": len(elementos)
-    }
+
+def calcular_desplazamiento(page):
+    return (page - 1) * TAMANO_PAGINA
+
+
+def armar_pagina(items, page, total):
+    return {"items": items, "page": page, "total": total}

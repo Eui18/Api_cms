@@ -4,6 +4,13 @@ class ErrorAPI(Exception):
         self.codigo = codigo
         self.mensaje = mensaje
 
+
+class ErrorDuplicado(Exception):
+    def __init__(self, restriccion):
+        super().__init__("Valor duplicado en la restricción " + str(restriccion))
+        self.restriccion = restriccion
+
+
 MENSAJES_PYDANTIC = {
     "missing": "campo obligatorio",
     "string_type": "debe ser texto",
