@@ -1,0 +1,21 @@
+# Framework web (controllers y documentación /docs)
+fastapi>=0.100
+
+# Servidor que ejecuta la aplicación: uvicorn main:app
+uvicorn>=0.23
+
+# Acceso a la base de datos (models, repositories, database)
+sqlalchemy>=2.0
+
+# Controlador (driver) de PostgreSQL que usa la URL postgresql+psycopg2://
+psycopg2-binary>=2.9
+
+# Esquemas de entrada (models/schemas.py). Se requiere la versión 2
+# porque el código usa model_fields_set.
+pydantic>=2.0
+
+# Lectura del archivo .env (config.py)
+python-dotenv>=1.0
+
+# Solo para el script prueba_endpoints.py
+requests>=2.31
