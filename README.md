@@ -1,66 +1,105 @@
 # CMS Core API
 
-API REST del sistema **CMS (Content Management System)** para la gestión de plantillas y documentos web. Permite crear, consultar, actualizar, publicar y eliminar documentos, utilizando PostgreSQL para la persistencia de información.
+API principal del sistema CMS. Administra el contenido de una landing page y un blog existentes, así como sus plantillas, usuarios y operaciones de publicación.
 
-Este proyecto forma parte de un ecosistema modular integrado por tres APIs independientes:
+Forma parte de una arquitectura modular de tres APIs independientes:
 
-- **CMS Core API:** administra documentos, plantillas y reglas de negocio.
-- **Builder API:** se encarga de generar los sitios web estáticos.
-- **Metrics API:** recopila y procesa métricas de navegación.
-
-Este repositorio contiene exclusivamente la API Core.
+- **CMS Core API:** administra el contenido, las reglas de negocio y la comunicación con los otros servicios.
+- **Builder API:** genera vistas previas y construye los archivos HTML para publicar los cambios.
+- **Metrics API:** recibe eventos de navegación y proporciona estadísticas de la landing y el blog.
 
 ## Tecnologías
 
-- **Python 3.15.0**
-- **FastAPI:** desarrollo de la API REST y documentación OpenAPI.
-- **Uvicorn:** servidor ASGI.
-- **SQLAlchemy:** conexión y operaciones con la base de datos.
-- **Pydantic:** validación de datos y esquemas.
-- **PostgreSQL:** sistema de gestión de base de datos.
-- **psycopg2-binary:** controlador de PostgreSQL.
-- **python-dotenv:** gestión de variables de entorno.
-
-## Funcionalidades
-
-- Creación y consulta de plantillas.
-- Creación y consulta de documentos.
-- Actualización parcial de documentos.
-- Publicación de documentos.
-- Eliminación de documentos en estado borrador.
-- Validación de datos y reglas de negocio.
-- Control de acceso mediante roles de demostración.
-- Paginación y filtros en los listados.
-- Control de solicitudes duplicadas mediante claves de idempotencia.
+- Python 3.11+
+- FastAPI
+- Uvicorn
+- SQLAlchemy
+- PostgreSQL
+- Pydantic
+- HTTPX
+- python-dotenv
 
 ## Arquitectura
 
-El proyecto utiliza una arquitectura por capas (**Controller → Service → Repository**), separando las responsabilidades de cada componente:
+El proyecto utiliza una arquitectura por capas:
+
+**Controller → Service → Repository**
 
 | Capa | Responsabilidad |
 |---|---|
-| Controllers | Reciben las solicitudes HTTP y coordinan las respuestas. |
-| Services | Contienen las reglas de negocio y validaciones. |
-| Repositories | Gestionan las consultas y operaciones en PostgreSQL. |
-| Models | Definen las entidades ORM y los esquemas de datos. |
+| Controllers | Reciben las solicitudes HTTP y exponen los endpoints. |
+| Services | Contienen las reglas de negocio y coordinan las operaciones. |
+| Repositories | Gestionan el acceso y las consultas a la base de datos. |
+| Models | Definen las entidades y esquemas de datos. |
 
-También cuenta con módulos de configuración, seguridad, dependencias, manejo de errores y paginación.
+Los servicios `builder_client` y `metrics_client` permiten la comunicación HTTP con las APIs externas.
 
-### Estructura del proyecto
+## Funcionalidades
+
+### Autenticación y usuarios
+- Inicio y cierre de sesión.
+- Consulta de la sesión actual.
+- Administración de usuarios.
+- Control de acceso por roles.
+
+### Landing page
+- Consulta de las secciones existentes.
+- Creación, edición y eliminación de secciones.
+- Vista previa de los cambios.
+- Publicación de la landing mediante Builder API.
+
+### Blog
+- Creación y consulta de publicaciones.
+- Edición y eliminación de publicaciones.
+- Gestión de borradores y publicaciones.
+- Filtrado por estado y categoría.
+- Vista previa y publicación mediante Builder API.
+
+### Plantillas
+- Consulta de plantillas reutilizables.
+- Consulta individual de plantillas.
+- Creación de nuevas plantillas de secciones.
+
+### Analíticas
+- Consulta de métricas de la landing.
+- Consulta de métricas del blog.
+- Consulta de páginas más visitadas.
+- Consulta de evolución de visitas.
+
+## Integración entre servicios
+
+CMS Core se comunica con Builder API mediante HTTP y autenticación con `X-API-Key`.
+
+Builder API se encarga de generar el HTML y realizar la publicación configurada.
+
+CMS Core también consulta Metrics API mediante HTTP y utiliza `X-API-Key` para acceder a las estadísticas administrativas.
+
+Los tres servicios conservan sus propias responsabilidades y bases de datos.
+
+## Estructura del proyecto
 
 ```text
 Api_cms/
 ├── controllers/
+│   ├── auth_controller.py
+│   ├── landing_controller.py
+│   ├── blog_controller.py
+│   ├── template_controller.py
+│   └── metrics_proxy_controller.py
 ├── models/
 ├── repositories/
 ├── services/
+│   ├── auth_service.py
+│   ├── landing_service.py
+│   ├── blog_service.py
+│   ├── template_service.py
+│   ├── builder_client.py
+│   └── metrics_client.py
 ├── config.py
 ├── database.py
 ├── dependencias.py
 ├── errores.py
 ├── main.py
-├── paginacion.py
-├── seguridad.py
 ├── requirements.txt
 ├── .env.example
 └── README.md
@@ -68,11 +107,10 @@ Api_cms/
 
 ## Instalación y ejecución
 
-### Requisitos previos
-
-- Python 3.15.0
-- PostgreSQL en ejecución.
-- Una base de datos creada, por ejemplo `cms_db`.
+### Requisitos
+- Python 3.11 o superior.
+- PostgreSQL.
+- Bases de datos configuradas para los servicios correspondientes.
 
 ### 1. Clonar el repositorio
 
@@ -81,19 +119,21 @@ git clone https://github.com/Eui18/Api_cms.git
 cd Api_cms
 ```
 
-### 2. Crear y activar un entorno virtual
-
-En Windows (PowerShell):
-
-```powershell
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-```
-
-En Linux o macOS:
+### 2. Crear entorno virtual
 
 ```bash
 python -m venv .venv
+```
+
+Windows:
+
+```powershell
+.venv\Scripts\activate
+```
+
+Linux/macOS:
+
+```bash
 source .venv/bin/activate
 ```
 
@@ -105,67 +145,106 @@ pip install -r requirements.txt
 
 ### 4. Configurar variables de entorno
 
-Crear un archivo `.env` a partir de `.env.example`:
+Crear el archivo `.env` a partir de `.env.example`:
 
 ```bash
-# Windows
 copy .env.example .env
 ```
 
-Configurar la conexión a PostgreSQL en el archivo `.env`:
+Configurar las variables:
 
 ```env
-DATABASE_URL=postgresql+psycopg2://usuario:contraseña@localhost:5432/cms_db
+DATABASE_URL=postgresql+psycopg2://usuario:contrasena@localhost:5432/cms_db
+
+AUTH_SECRET_KEY=una_clave_secreta_larga_y_aleatoria
+AUTH_TOKEN_EXPIRE_MINUTES=480
+
+ADMIN_BOOTSTRAP_USERNAME=admin
+ADMIN_BOOTSTRAP_PASSWORD=una_contrasena_segura
+
+BUILDER_API_URL=http://localhost:8001
+BUILDER_API_KEY=tu_builder_api_key
+BUILDER_TIMEOUT_SECONDS=15
+
+METRICS_API_URL=http://localhost:8002
+METRICS_ADMIN_API_KEY=tu_metrics_admin_api_key
+METRICS_TIMEOUT_SECONDS=5
 ```
 
-Utiliza las credenciales de tu instalación local. No compartas ni subas el archivo `.env` al repositorio.
+Los valores deben coincidir con la configuración de las APIs correspondientes.
+
+No subir el archivo `.env` al repositorio.
 
 ### 5. Ejecutar la API
 
 ```bash
-uvicorn main:app --reload
+uvicorn main:app --host 0.0.0.0 --port 8000 --reload
 ```
 
-Al iniciar, la aplicación crea las tablas necesarias si no existen y registra las plantillas iniciales.
-
-## Documentación y endpoints
-
-Con el servidor en ejecución, la documentación interactiva está disponible en:
-
-- **Swagger UI:** http://localhost:8000/docs
-- **ReDoc:** http://localhost:8000/redoc
-- **OpenAPI:** http://localhost:8000/openapi.json
+## Endpoints principales
 
 Todos los endpoints utilizan el prefijo `/api/v1`.
 
+### Autenticación
+
 | Método | Endpoint | Descripción |
 |---|---|---|
-| POST | `/templates` | Crear una plantilla. |
+| POST | `/auth/login` | Iniciar sesión. |
+| POST | `/auth/logout` | Cerrar sesión. |
+| GET | `/auth/me` | Consultar sesión actual. |
+| GET | `/auth/users` | Listar usuarios (administrador). |
+| POST | `/auth/users` | Crear usuario (administrador). |
+
+### Landing
+
+| Método | Endpoint | Descripción |
+|---|---|---|
+| GET | `/landing/sections` | Consultar secciones. |
+| POST | `/landing/sections` | Crear sección. |
+| PATCH | `/landing/sections/{section_id}` | Editar sección. |
+| DELETE | `/landing/sections/{section_id}` | Eliminar sección. |
+| POST | `/landing/preview` | Generar vista previa. |
+| POST | `/landing/publish` | Publicar cambios. |
+
+### Blog
+
+| Método | Endpoint | Descripción |
+|---|---|---|
+| GET | `/blog/posts` | Consultar publicaciones. |
+| POST | `/blog/posts` | Crear publicación. |
+| GET | `/blog/posts/{post_id}` | Consultar publicación. |
+| PATCH | `/blog/posts/{post_id}` | Editar publicación. |
+| DELETE | `/blog/posts/{post_id}` | Eliminar publicación. |
+| POST | `/blog/preview` | Generar vista previa. |
+| POST | `/blog/posts/{post_id}/publish` | Publicar una entrada. |
+
+### Plantillas
+
+| Método | Endpoint | Descripción |
+|---|---|---|
 | GET | `/templates` | Consultar plantillas. |
-| POST | `/documents` | Crear un documento. |
-| GET | `/documents` | Consultar documentos. |
-| GET | `/documents/{document_id}` | Obtener un documento. |
-| PATCH | `/documents/{document_id}` | Actualizar un documento. |
-| POST | `/documents/{document_id}/publish` | Publicar un documento. |
-| DELETE | `/documents/{document_id}` | Eliminar un documento. |
+| GET | `/templates/{template_id}` | Consultar una plantilla. |
+| POST | `/templates` | Crear plantilla. |
 
-## Autenticación
+### Analíticas
 
-La API utiliza actualmente tokens fijos de demostración:
+| Método | Endpoint | Descripción |
+|---|---|---|
+| GET | `/projects/{project_id}/metrics` | Consultar resumen de métricas. |
 
-| Token | Rol |
-|---|---|
-| `Bearer admin123` | Administrador |
-| `Bearer editor123` | Editor |
+Los identificadores de proyecto admitidos son `landing` y `blog`.
 
-Las solicitudes protegidas requieren la cabecera `Authorization`. Para crear documentos se requieren `X-Author-Id` e `Idempotency-Key`. Para editar, publicar y eliminar documentos se requiere `X-Author-Id`.
+## Documentación
 
-**Nota:** esta autenticación es únicamente para demostración. No implementa JWT ni está diseñada para un entorno de producción.
+Con el servicio en ejecución:
+
+- Swagger UI: http://localhost:8000/docs
+- ReDoc: http://localhost:8000/redoc
 
 ## Consideraciones
 
-- Los documentos y plantillas se almacenan en PostgreSQL.
-- La idempotencia utiliza almacenamiento en memoria, por lo que sus registros se pierden al reiniciar el servidor.
-- La creación de tablas se realiza mediante `SQLAlchemy` y `create_all`; actualmente no se incluyen migraciones con Alembic.
-- La integración con Builder API es un marcador de posición y todavía no realiza solicitudes HTTP reales.
-- Metrics API se desarrolla de forma independiente y no está integrada en este repositorio.
+- CMS Core conserva su propia base de datos.
+- Builder API y Metrics API son servicios independientes.
+- Las operaciones de publicación dependen de que Builder API esté disponible y correctamente configurada.
+- Las estadísticas dependen de que Metrics API esté disponible y reciba eventos reales.
+- Las credenciales y claves de servicio deben mantenerse en variables de entorno.
