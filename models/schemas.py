@@ -1,87 +1,101 @@
 import re
-from typing import Annotated, Literal, get_args
-from pydantic import AfterValidator, BaseModel, Field, model_validator
+from typing import Any, Literal
 
-TipoContenido = Literal["BLOG", "LANDING"]
+from pydantic import AfterValidator, BaseModel, Field
+from typing import Annotated
 
-TIPOS_CONTENIDO = get_args(TipoContenido)
-MAX_TITULO = 150
-MAX_SLUG = 100
-MAX_NOMBRE = 100
+RolUsuario = Literal["admin", "editor"]
+EstadoPublicacion = Literal["BORRADOR", "PUBLICADO"]
+TipoSeccion = Literal[
+    "presentacion",
+    "objetivos",
+    "como_trabajo",
+    "tecnologias",
+    "proyectos",
+    "contacto",
+    "servicios",
+    "testimonios",
+]
+
 PATRON_SLUG = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 
-def _limpiar_titulo(valor):
-    valor = valor.strip()
-    if not 1 <= len(valor) <= MAX_TITULO:
-        raise ValueError("title debe tener de 1 a " + str(MAX_TITULO) + " caracteres")
-    return valor
+
+def _limpiar_texto(valor: str) -> str:
+    return valor.strip()
 
 
-def _limpiar_slug(valor):
+def _limpiar_slug(valor: str) -> str:
     valor = valor.strip().lower()
-    if len(valor) > MAX_SLUG or PATRON_SLUG.fullmatch(valor) is None:
+    if len(valor) > 120 or PATRON_SLUG.fullmatch(valor) is None:
         raise ValueError(
-            "slug inválido: usa letras minúsculas, números y guiones medios "
-            "(sin espacios ni guiones al inicio o al final), máximo "
-            + str(MAX_SLUG) + " caracteres"
+            "El identificador (slug) solo acepta minúsculas, números y guiones medios."
         )
     return valor
 
 
-def _limpiar_template_id(valor):
-    valor = valor.strip()
-    if valor == "":
-        raise ValueError("template_id no puede estar vacío")
-    return valor
-
-
-def _limpiar_nombre(valor):
-    valor = valor.strip()
-    if not 1 <= len(valor) <= MAX_NOMBRE:
-        raise ValueError("name debe tener de 1 a " + str(MAX_NOMBRE) + " caracteres")
-    return valor
-
-
-def _limpiar_secciones(valor):
-    limpias = [seccion.strip() for seccion in valor]
-    if "" in limpias:
-        raise ValueError("sections no puede tener elementos vacíos")
-    return limpias
-
-
-Titulo = Annotated[str, AfterValidator(_limpiar_titulo)]
 Slug = Annotated[str, AfterValidator(_limpiar_slug)]
-IdPlantilla = Annotated[str, AfterValidator(_limpiar_template_id)]
-NombrePlantilla = Annotated[str, AfterValidator(_limpiar_nombre)]
-Secciones = Annotated[list[str], AfterValidator(_limpiar_secciones)]
+Texto = Annotated[str, AfterValidator(_limpiar_texto)]
 
 
-class PlantillaIn(BaseModel):
-    name: NombrePlantilla
-    target_type: TipoContenido
-    allow_published_edit: bool = False
-    sections: Secciones = Field(default_factory=list)
+# --- Auth ---
 
-    @model_validator(mode="after")
-    def exigir_secciones(self):
-        if len(self.sections) == 0:
-            raise ValueError("La plantilla necesita al menos una sección")
-        return self
+class LoginIn(BaseModel):
+    username: str = Field(min_length=1, max_length=80)
+    password: str = Field(min_length=1, max_length=200)
 
 
-class DocumentoIn(BaseModel):
-    title: Titulo
+class AdminUserCreateIn(BaseModel):
+    username: str = Field(min_length=3, max_length=80)
+    password: str = Field(min_length=8, max_length=200)
+    role: RolUsuario = "admin"
+
+
+# --- Landing Sections ---
+
+class LandingSectionCreateIn(BaseModel):
+    section_type: TipoSeccion
+    title: str = Field(min_length=1, max_length=150)
+    subtitle: str = Field(default="", max_length=300)
+    content: dict[str, Any] = Field(default_factory=dict)
+    template_id: str | None = Field(default=None, max_length=64)
+    order_index: int = Field(default=0, ge=0, le=100)
+
+
+class LandingSectionUpdateIn(BaseModel):
+    title: str | None = Field(default=None, min_length=1, max_length=150)
+    subtitle: str | None = Field(default=None, max_length=300)
+    content: dict[str, Any] | None = None
+    order_index: int | None = Field(default=None, ge=0, le=100)
+
+
+# --- Blog Posts ---
+
+class BlogPostCreateIn(BaseModel):
+    title: str = Field(min_length=1, max_length=150)
     slug: Slug
-    content_type: TipoContenido
-    template_id: IdPlantilla
-    content: str = ""
-    summary: str = ""
+    category: str = Field(min_length=1, max_length=60)
+    summary: str = Field(default="", max_length=400)
+    content: str = Field(min_length=1)
+    image_url: str | None = Field(default=None, max_length=500)
+    meta_title: str | None = Field(default=None, max_length=160)
+    meta_description: str | None = Field(default=None, max_length=300)
 
 
-class DocumentoUpdate(BaseModel):
-    title: Titulo = ""
-    content: str = ""
-    summary: str = ""
-    slug: Slug | None = None
-    content_type: TipoContenido | None = None
-    template_id: IdPlantilla | None = None
+class BlogPostUpdateIn(BaseModel):
+    title: str | None = Field(default=None, min_length=1, max_length=150)
+    category: str | None = Field(default=None, min_length=1, max_length=60)
+    summary: str | None = Field(default=None, max_length=400)
+    content: str | None = Field(default=None, min_length=1)
+    image_url: str | None = Field(default=None, max_length=500)
+    meta_title: str | None = Field(default=None, max_length=160)
+    meta_description: str | None = Field(default=None, max_length=300)
+
+
+# --- Section Templates ---
+
+class SectionTemplateCreateIn(BaseModel):
+    name: str = Field(min_length=1, max_length=100)
+    section_type: TipoSeccion
+    description: str = Field(default="", max_length=300)
+    default_content: dict[str, Any] = Field(default_factory=dict)
+    preview_html: str = Field(default="")
