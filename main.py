@@ -1,3 +1,4 @@
+
 import logging
 from contextlib import asynccontextmanager
 
@@ -19,7 +20,7 @@ from models.admin_user import AdminUser, RevokedToken  # noqa: F401
 from models.blog_post import BlogPost  # noqa: F401
 from models.landing_section import LandingSection  # noqa: F401
 from models.section_template import SectionTemplate  # noqa: F401
-from services import auth_service, blog_service, landing_service, template_service
+from services import auth_service, landing_service, template_service
 
 registro = logging.getLogger("uvicorn.error")
 
@@ -30,20 +31,25 @@ async def ciclo_de_vida(app: FastAPI):
     auth_service.inicializar_admin_por_defecto()
     template_service.sembrar_plantillas_iniciales()
     landing_service.sembrar_secciones_iniciales()
-    blog_service.sembrar_publicaciones_iniciales()
     yield
 
 
 app = FastAPI(
     title="cms-core-api",
-    description="API Core del CMS: administración de landing page, blog, plantillas de sección y autenticación.",
+    description=(
+        "API Core del CMS: administración de landing page, "
+        "blog, plantillas de sección y autenticación."
+    ),
     lifespan=ciclo_de_vida,
 )
 
 
 @app.exception_handler(ErrorAPI)
 async def manejar_error_api(request: Request, error: ErrorAPI):
-    return JSONResponse(status_code=error.codigo, content={"error": error.mensaje})
+    return JSONResponse(
+        status_code=error.codigo,
+        content={"error": error.mensaje},
+    )
 
 
 @app.exception_handler(RequestValidationError)
@@ -62,7 +68,9 @@ async def manejar_bd_no_disponible(request: Request, error: OperationalError):
     registro.error("No se pudo usar la base de datos", exc_info=error)
     return JSONResponse(
         status_code=503,
-        content={"error": "La base de datos no está disponible en este momento."},
+        content={
+            "error": "La base de datos no está disponible en este momento."
+        },
     )
 
 
@@ -71,7 +79,9 @@ async def manejar_error_bd(request: Request, error: SQLAlchemyError):
     registro.error("Error inesperado de base de datos", exc_info=error)
     return JSONResponse(
         status_code=500,
-        content={"error": "Ocurrió un problema interno al guardar la información."},
+        content={
+            "error": "Ocurrió un problema interno al guardar la información."
+        },
     )
 
 
