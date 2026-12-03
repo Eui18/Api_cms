@@ -12,6 +12,7 @@ from controllers import (
     blog_controller,
     landing_controller,
     metrics_proxy_controller,
+    public_blog_controller,
     template_controller,
 )
 from database import Base, engine
@@ -93,5 +94,6 @@ def health():
 app.include_router(auth_controller.router)
 app.include_router(landing_controller.router)
 app.include_router(blog_controller.router)
+app.include_router(public_blog_controller.router)
 app.include_router(template_controller.router)
 app.include_router(metrics_proxy_controller.router)

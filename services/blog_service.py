@@ -186,3 +186,20 @@ def publicar_publicacion(post_id: str) -> dict:
         "published_at": post.published_at,
         **resultado,
     }
+
+def listar_publicaciones_publicas() -> list[dict]:
+    """Devuelve únicamente las publicaciones publicadas."""
+    return [
+        _serializar(post)
+        for post in blog_repository.listar(status="PUBLICADO")
+    ]
+
+
+def obtener_publicacion_por_slug(slug: str) -> dict | None:
+    """Busca una publicación por slug y evita exponer borradores."""
+    post = blog_repository.buscar_por_slug(slug)
+
+    if post is None or post.status != "PUBLICADO":
+        return None
+
+    return _serializar(post)
