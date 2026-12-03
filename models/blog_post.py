@@ -4,7 +4,7 @@ from database import Base
 
 
 class BlogPost(Base):
-    """Publicación del blog existente (landing-Vio/landing/blog.html)."""
+    """Publicación editorial administrada por CMS Core."""
 
     __tablename__ = "blog_posts"
 
